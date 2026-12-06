@@ -2,3 +2,9 @@ packages:
   - "apps/*"
   - "services/api"
   - "packages/*"
+
+allowBuilds:
+  "@nestjs/core": false
+  "@prisma/client": true
+  "@prisma/engines": true
+  prisma: true
