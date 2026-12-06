@@ -1,0 +1,101 @@
+// SameVibe Pods database schema.
+// Tables are added below in later steps. Never put a real password in this file.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+    directUrl = env("DIRECT_URL")
+}
+
+// ---------- Enums ----------
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum UserRole {
+  MEMBER
+  HOST
+  REVIEWER
+  ADMIN
+}
+
+enum AgeBand {
+  AGE_18_20
+  AGE_21_25
+  AGE_26_30
+  AGE_31_PLUS
+}
+
+enum OtpPurpose {
+  SIGNUP
+  LOGIN
+  PHONE_CHANGE
+}
+
+// ---------- Users and auth ----------
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  phoneE164       String     @unique @db.VarChar(16)
+  phoneVerifiedAt DateTime?
+  email           String?    @unique @db.VarChar(254)
+  status          UserStatus @default(PENDING_VERIFICATION)
+  role            UserRole   @default(MEMBER)
+  mfaEnabled      Boolean    @default(false)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  profile       Profile?
+  otpChallenges OtpChallenge[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model Profile {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @unique @db.Uuid
+  displayName    String    @db.VarChar(40)
+  ageBand        AgeBand
+  ageConfirmedAt DateTime
+  city           String    @db.VarChar(60)
+  area           String    @db.VarChar(80)
+  languages      String[]
+  relocatedAt    DateTime? @db.Date
+  bio            String?   @db.VarChar(280)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([city, area])
+  @@map("profiles")
+}
+
+model OtpChallenge {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String?    @db.Uuid
+  phoneE164   String     @db.VarChar(16)
+  purpose     OtpPurpose
+  codeHash    String     @db.VarChar(255)
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([phoneE164, createdAt])
+  @@index([expiresAt])
+  @@map("otp_challenges")
+}
