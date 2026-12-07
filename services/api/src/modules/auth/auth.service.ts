@@ -78,6 +78,7 @@ export class AuthService {
 
     return {
       accessToken: await this.tokens.signAccessToken(user.id),
+      refreshToken: await this.issueRefreshToken(user.id),
       user,
     };
   }
@@ -91,5 +92,49 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
     return user;
+  }
+
+  private async issueRefreshToken(userId: string): Promise<string> {
+    const token = this.tokens.generateRefreshToken();
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash: this.tokens.hashRefreshToken(token),
+        expiresAt: this.tokens.refreshExpiresAt(),
+      },
+    });
+    return token;
+  }
+
+  async refresh(refreshToken: string) {
+    const tokenHash = this.tokens.hashRefreshToken(refreshToken);
+    const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
+    if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: stored.userId },
+      select: { id: true, status: true },
+    });
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('User not active');
+    }
+    await this.prisma.refreshToken.update({
+      where: { id: stored.id },
+      data: { revokedAt: new Date() },
+    });
+    return {
+      accessToken: await this.tokens.signAccessToken(user.id),
+      refreshToken: await this.issueRefreshToken(user.id),
+    };
+  }
+
+  async logout(refreshToken: string) {
+    const tokenHash = this.tokens.hashRefreshToken(refreshToken);
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return { ok: true };
   }
 }
