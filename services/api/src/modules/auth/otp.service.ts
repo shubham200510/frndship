@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 
 /**
  * Generates and hashes one-time passcodes.
@@ -21,7 +21,9 @@ export class OtpService {
   }
 
   isMatch(phone: string, code: string, storedHash: string): boolean {
-    return this.hashCode(phone, code) === storedHash;
+    const actual = Buffer.from(this.hashCode(phone, code), 'hex');
+    const expected = Buffer.from(storedHash, 'hex');
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
   }
 
   expiresAt(from: Date = new Date()): Date {
