@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { OtpPurpose, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OtpService } from './otp.service';
@@ -17,6 +17,14 @@ export class AuthService {
       where: { phoneE164: phone },
       select: { id: true },
     });
+
+    const recent = await this.prisma.otpChallenge.findFirst({
+      where: { phoneE164: phone, consumedAt: null, createdAt: { gt: new Date(Date.now() - 60000) } },
+      select: { id: true },
+    });
+    if (recent) {
+      throw new HttpException('Please wait before requesting another code', HttpStatus.TOO_MANY_REQUESTS);
+    }
 
     const code = this.otp.generateCode();
     const challenge = await this.prisma.otpChallenge.create({
