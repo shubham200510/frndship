@@ -119,10 +119,13 @@ export class AuthService {
     if (!user || user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('User not active');
     }
-    await this.prisma.refreshToken.update({
-      where: { id: stored.id },
+    const claimed = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    if (claimed.count !== 1) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
     return {
       accessToken: await this.tokens.signAccessToken(user.id),
       refreshToken: await this.issueRefreshToken(user.id),
