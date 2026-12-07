@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { Logger } from "@nestjs/common";
+import { Logger, ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
@@ -12,6 +12,8 @@ async function bootstrap(): Promise<void> {
 
   // Hide the "X-Powered-By: Express" header so attackers learn less about the server.
   app.disable("x-powered-by");
+
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
 
   // Every route lives under /api/v1, for example /api/v1/health.
   app.setGlobalPrefix("api/v1");

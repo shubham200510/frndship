@@ -1,0 +1,76 @@
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { OtpPurpose, UserStatus } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { OtpService } from './otp.service';
+import { TokenService } from './token.service';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly otp: OtpService,
+    private readonly tokens: TokenService,
+  ) {}
+
+  async requestOtp(phone: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { phoneE164: phone },
+      select: { id: true },
+    });
+
+    const code = this.otp.generateCode();
+    const challenge = await this.prisma.otpChallenge.create({
+      data: {
+        userId: user?.id ?? null,
+        phoneE164: phone,
+        purpose: user ? OtpPurpose.LOGIN : OtpPurpose.SIGNUP,
+        codeHash: this.otp.hashCode(phone, code),
+        expiresAt: this.otp.expiresAt(),
+      },
+      select: { id: true, expiresAt: true },
+    });
+
+    return {
+      challengeId: challenge.id,
+      expiresAt: challenge.expiresAt,
+      devCode: process.env.NODE_ENV === 'production' ? undefined : code,
+    };
+  }
+
+  async verifyOtp(phone: string, code: string) {
+    const challenge = await this.prisma.otpChallenge.findFirst({
+      where: { phoneE164: phone, consumedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!challenge || challenge.attempts >= challenge.maxAttempts) {
+      throw new UnauthorizedException('Invalid or expired code');
+    }
+
+    if (!this.otp.isMatch(phone, code, challenge.codeHash)) {
+      await this.prisma.otpChallenge.update({
+        where: { id: challenge.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw new UnauthorizedException('Invalid or expired code');
+    }
+
+    const now = new Date();
+    await this.prisma.otpChallenge.update({
+      where: { id: challenge.id },
+      data: { consumedAt: now },
+    });
+
+    const user = await this.prisma.user.upsert({
+      where: { phoneE164: phone },
+      create: { phoneE164: phone, phoneVerifiedAt: now, status: UserStatus.ACTIVE },
+      update: { phoneVerifiedAt: now, status: UserStatus.ACTIVE },
+      select: { id: true, phoneE164: true, status: true, role: true },
+    });
+
+    return {
+      accessToken: await this.tokens.signAccessToken(user.id),
+      user,
+    };
+  }
+}
