@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UpdateLocationDto } from './dto/update-location.dto';
 import { UpsertProfileDto } from './dto/upsert-profile.dto';
 
 const PROFILE_SELECT = {
@@ -46,4 +47,18 @@ export class ProfileService {
       select: PROFILE_SELECT,
     });
   }
-}
+
+  async updateLocation(userId: string, dto: UpdateLocationDto) {
+    const round = (value: number) => Math.round(value * 1000) / 1000;
+    const latitude = round(dto.latitude);
+    const longitude = round(dto.longitude);
+    const locationUpdatedAt = new Date();
+    const updated = await this.prisma.profile.updateMany({
+      where: { userId },
+      data: { latitude, longitude, locationUpdatedAt },
+    });
+    if (updated.count !== 1) {
+      throw new NotFoundException('Profile not found');
+    }
+    return { latitude, longitude, locationUpdatedAt };
+  }}
