@@ -66,9 +66,21 @@ export class DiscoverService {
     const latDelta = radiusKm / 111;
     const lngDelta = radiusKm / (111 * Math.max(Math.cos(toRad(myLat)), 0.01));
 
+    const blocks = await this.prisma.block.findMany({
+      where: {
+        OR: [{ blockerId: userId }, { blockedUserId: userId }],
+      },
+      select: { blockerId: true, blockedUserId: true },
+    });
+    const excludedUserIds = [
+      userId,
+      ...blocks.map((block) =>
+        block.blockerId === userId ? block.blockedUserId : block.blockerId,
+      ),
+    ];
     const rows = await this.prisma.profile.findMany({
       where: {
-        userId: { not: userId },
+        userId: { notIn: excludedUserIds },
         latitude: { gte: myLat - latDelta, lte: myLat + latDelta },
         longitude: { gte: myLng - lngDelta, lte: myLng + lngDelta },
         user: { status: UserStatus.ACTIVE },
