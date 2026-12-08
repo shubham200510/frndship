@@ -63,6 +63,8 @@ model User {
   blocksReceived  Block[]     @relation("BlockedUser")
   reportsMade     Report[]    @relation("Reporter")
   reportsReceived Report[]    @relation("ReportedUser")
+  meetupsCreated  Meetup[]     @relation("MeetupCreator")
+  meetupRsvps     MeetupRsvp[]
 
   @@index([status])
   @@map("users")
@@ -174,6 +176,7 @@ model Pod {
   createdBy User        @relation("PodCreator", fields: [createdById], references: [id], onDelete: Cascade)
   members   PodMember[]
   reports   Report[]
+  meetups   Meetup[]
 
   @@index([city, area, status])
   @@map("pods")
@@ -227,4 +230,66 @@ model Report {
 
   @@index([status, createdAt])
   @@map("reports")
+}
+
+// ---------- Meetups ----------
+
+enum MeetupActivity {
+  COFFEE
+  WALK
+  BOARD_GAMES
+  BOOKS
+  GAMING
+  FOOD
+  OTHER
+}
+
+enum MeetupStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum RsvpStatus {
+  GOING
+  NOT_GOING
+}
+
+model Meetup {
+  id              String         @id @default(uuid()) @db.Uuid
+  podId           String         @db.Uuid
+  createdById     String         @db.Uuid
+  activity        MeetupActivity
+  venueName       String         @db.VarChar(100)
+  venueArea       String         @db.VarChar(80)
+  startsAt        DateTime
+  durationMinutes Int            @default(60)
+  status          MeetupStatus   @default(SCHEDULED)
+  note            String?        @db.VarChar(280)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  pod       Pod          @relation(fields: [podId], references: [id], onDelete: Cascade)
+  createdBy User         @relation("MeetupCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  rsvps     MeetupRsvp[]
+
+  @@index([podId, startsAt])
+  @@index([status, startsAt])
+  @@map("meetups")
+}
+
+model MeetupRsvp {
+  id        String     @id @default(uuid()) @db.Uuid
+  meetupId  String     @db.Uuid
+  userId    String     @db.Uuid
+  status    RsvpStatus
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  meetup Meetup @relation(fields: [meetupId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([meetupId, userId])
+  @@index([userId])
+  @@map("meetup_rsvps")
 }
