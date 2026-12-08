@@ -57,6 +57,12 @@ model User {
   profile       Profile?
   otpChallenges OtpChallenge[]
   refreshTokens RefreshToken[]
+  createdPods     Pod[]       @relation("PodCreator")
+  podMemberships  PodMember[]
+  blocksMade      Block[]     @relation("BlockerUser")
+  blocksReceived  Block[]     @relation("BlockedUser")
+  reportsMade     Report[]    @relation("Reporter")
+  reportsReceived Report[]    @relation("ReportedUser")
 
   @@index([status])
   @@map("users")
@@ -118,4 +124,107 @@ model RefreshToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+// ---------- Pods and safety ----------
+
+enum PodStatus {
+  OPEN
+  FULL
+  CLOSED
+}
+
+enum PodMemberRole {
+  HOST
+  MEMBER
+}
+
+enum PodMemberStatus {
+  ACTIVE
+  LEFT
+  REMOVED
+}
+
+enum ReportReason {
+  HARASSMENT
+  SPAM
+  FAKE_PROFILE
+  UNSAFE_BEHAVIOUR
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+model Pod {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @db.VarChar(60)
+  city        String    @db.VarChar(60)
+  area        String    @db.VarChar(80)
+  status      PodStatus @default(OPEN)
+  maxMembers  Int       @default(6)
+  createdById String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy User        @relation("PodCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  members   PodMember[]
+  reports   Report[]
+
+  @@index([city, area, status])
+  @@map("pods")
+}
+
+model PodMember {
+  id       String          @id @default(uuid()) @db.Uuid
+  podId    String          @db.Uuid
+  userId   String          @db.Uuid
+  role     PodMemberRole   @default(MEMBER)
+  status   PodMemberStatus @default(ACTIVE)
+  joinedAt DateTime        @default(now())
+  leftAt   DateTime?
+
+  pod  Pod  @relation(fields: [podId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([podId, userId])
+  @@index([userId, status])
+  @@map("pod_members")
+}
+
+model Block {
+  id            String   @id @default(uuid()) @db.Uuid
+  blockerId     String   @db.Uuid
+  blockedUserId String   @db.Uuid
+  createdAt     DateTime @default(now())
+
+  blocker     User @relation("BlockerUser", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedUser User @relation("BlockedUser", fields: [blockedUserId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedUserId])
+  @@index([blockedUserId])
+  @@map("blocks")
+}
+
+model Report {
+  id             String       @id @default(uuid()) @db.Uuid
+  reporterId     String       @db.Uuid
+  reportedUserId String?      @db.Uuid
+  podId          String?      @db.Uuid
+  reason         ReportReason
+  details        String?      @db.VarChar(500)
+  status         ReportStatus @default(OPEN)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  reporter     User  @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser User? @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  pod          Pod?  @relation(fields: [podId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("reports")
 }
